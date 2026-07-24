@@ -1,0 +1,6 @@
+[project]
+name = "diskrep"
+version = "0.1.0"
+description = "Report the biggest top-level entries under a directory"
+authors = [{ name = "Rafael Molina" }]
+requires-python = ">=3.9"
