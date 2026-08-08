@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import os
+import sys
 from pathlib import Path
+from typing import Iterable
 
 MB = 1024 * 1024
 UNITS = ("B", "KiB", "MiB", "GiB", "TiB")
@@ -86,3 +90,55 @@ def format_table(rows: list[dict]) -> str:
             f"{row['name'].ljust(width)}  {human_size(row['bytes']):>10}  {row['files']:>7}"
         )
     return "\n".join(lines)
+
+
+def to_json(root: Path, rows: list[dict]) -> str:
+    """Serialize the summary as JSON with byte counts kept as integers."""
+    payload = {
+        "root": str(Path(root).resolve()),
+        "entries": rows,
+        "total_bytes": sum(row["bytes"] for row in rows),
+    }
+    return json.dumps(payload, indent=2, sort_keys=True)
+
+
+def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="diskrep",
+        description="Report the biggest top-level entries under a directory.",
+    )
+    parser.add_argument("root", nargs="?", default=".", help="directory to scan")
+    parser.add_argument("--top", type=int, default=15, help="rows to keep (default 15)")
+    parser.add_argument(
+        "--min-mb",
+        type=float,
+        default=0.0,
+        help="skip entries smaller than this many MiB",
+    )
+    parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    return parser.parse_args(list(argv) if argv is not None else None)
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.top < 1:
+        print("diskrep: --top must be at least 1", file=sys.stderr)
+        return 2
+    if args.min_mb < 0:
+        print("diskrep: --min-mb cannot be negative", file=sys.stderr)
+        return 2
+    min_bytes = int(args.min_mb * MB)
+    try:
+        rows = collect(Path(args.root), top=args.top, min_bytes=min_bytes)
+    except NotADirectoryError:
+        print(f"diskrep: not a directory: {args.root}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(to_json(Path(args.root), rows))
+    else:
+        print(format_table(rows))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
